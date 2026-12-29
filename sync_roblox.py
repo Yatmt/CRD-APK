@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -10,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import zipfile
+from urllib.parse import parse_qs, urlsplit
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
@@ -160,10 +162,53 @@ def fetch_latest_release_info(session: requests.Session) -> ReleaseInfo:
             )
         )
 
+    # APKPure changed this endpoint from a tab-separated text payload to a
+    # protobuf payload. The URLs and filenames remain embedded as UTF-8 text,
+    # with the version name stored in the base64 `_fn` query parameter.
+    if not matches:
+        url_pattern = re.compile(
+            r"https://download\.pureapk\.com/b/(?:XAPK|APK)/"
+            r"[A-Za-z0-9?&=._%/\-]+"
+        )
+        for url_match in url_pattern.finditer(text):
+            download_url = url_match.group(0)
+            marker_start = max(0, url_match.start() - 16)
+            marker = text[marker_start:url_match.start()]
+            file_ext = ".xapk" if "XAPKJ" in marker else ".apk"
+            try:
+                query = parse_qs(urlsplit(download_url).query)
+                encoded_name = query.get("_fn", [""])[0]
+                decoded_name = base64.urlsafe_b64decode(encoded_name + "===").decode(
+                    "utf-8", errors="ignore"
+                )
+                version_match = re.search(r"(\d+\.\d+\.\d+)", decoded_name)
+                path_name = base64.urlsafe_b64decode(
+                    urlsplit(download_url).path.rsplit("/", 1)[-1] + "==="
+                ).decode("utf-8", errors="ignore")
+                code_match = re.search(r"com\.roblox\.client_(\d+)_", path_name)
+            except (ValueError, UnicodeError):
+                continue
+            if not version_match or not code_match:
+                continue
+            matches.append(
+                ReleaseInfo(
+                    version_name=version_match.group(1),
+                    version_code=code_match.group(1),
+                    download_url=download_url,
+                    file_ext=file_ext,
+                )
+            )
+
     if not matches:
         raise SyncError("Could not parse the latest Roblox version from APKPure.")
 
-    latest = max(matches, key=lambda item: int(item.version_code))
+    def release_sort_key(item: ReleaseInfo) -> tuple[tuple[int, ...], int]:
+        version_parts = tuple(
+            int(part) for part in re.findall(r"\d+", item.version_name)
+        )
+        return version_parts, int(item.version_code)
+
+    latest = max(matches, key=release_sort_key)
     return latest
 
 

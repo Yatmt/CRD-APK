@@ -21,7 +21,7 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def request_bytes(url: str) -> bytes:
+def request_bytes(url: str, fallback_urls: tuple[str, ...] = ()) -> bytes:
     last_error: Exception | None = None
     for attempt in range(1, RETRY_COUNT + 1):
         try:
@@ -33,6 +33,13 @@ def request_bytes(url: str) -> bytes:
             if attempt == RETRY_COUNT:
                 break
             time.sleep(RETRY_DELAY_SECONDS * attempt)
+    for fallback_url in fallback_urls:
+        try:
+            request = urllib.request.Request(fallback_url, headers={"User-Agent": "RB-APK"})
+            with urllib.request.urlopen(request) as response:
+                return response.read()
+        except Exception as exc:  # pragma: no cover
+            last_error = exc
     raise SystemExit(f"Failed to download {url}: {last_error}")
 
 
@@ -47,7 +54,8 @@ def detect_asset_name() -> str:
 
 
 def fetch_release_json() -> dict:
-    return json.loads(request_bytes(GITHUB_API).decode("utf-8"))
+    proxy = f"https://ghproxy.net/{GITHUB_API}"
+    return json.loads(request_bytes(GITHUB_API, (proxy,)).decode("utf-8"))
 
 
 def download(url: str, destination: Path) -> None:
@@ -65,7 +73,9 @@ def main() -> int:
         raise SystemExit(f"Could not find release asset {asset_name}")
 
     destination = args.bin_dir / "apkeep"
-    download(asset["browser_download_url"], destination)
+    asset_url = asset["browser_download_url"]
+    download_url = f"https://ghproxy.net/{asset_url}"
+    destination.write_bytes(request_bytes(asset_url, (download_url,)))
     destination.chmod(destination.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     print(destination)
     return 0

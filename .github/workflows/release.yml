@@ -43,9 +43,12 @@ jobs:
       - name: Install apkeep
         run: |
           mkdir -p "$HOME/.local/bin"
-          python scripts/install_apkeep.py --bin-dir "$HOME/.local/bin"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          "$HOME/.local/bin/apkeep" --version
+          if python scripts/install_apkeep.py --bin-dir "$HOME/.local/bin"; then
+            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+            "$HOME/.local/bin/apkeep" --version || true
+          else
+            echo "::warning::apkeep installation failed. Sync will use the APKPure direct-download fallback."
+          fi
 
       - name: Install Android merge tools
         run: |

@@ -150,31 +150,36 @@ def fetch_latest_release_info(session: requests.Session) -> ReleaseInfo:
     text = response.content.decode("latin-1", errors="ignore")
 
     matches: list[ReleaseInfo] = []
-    for match in VERSION_PATTERN.finditer(text):
-        version_code, version_name, marker, download_url = match.groups()
-        file_ext = ".xapk" if marker == "XAPKJ" else ".apk"
-        matches.append(
-            ReleaseInfo(
-                version_name=version_name,
-                version_code=version_code,
-                download_url=download_url,
-                file_ext=file_ext,
+    has_embedded_downloads = "https://download.pureapk.com/" in text
+    if not has_embedded_downloads:
+        for match in VERSION_PATTERN.finditer(text):
+            version_code, version_name, marker, download_url = match.groups()
+            file_ext = ".xapk" if marker == "XAPKJ" else ".apk"
+            matches.append(
+                ReleaseInfo(
+                    version_name=version_name,
+                    version_code=version_code,
+                    download_url=download_url,
+                    file_ext=file_ext,
+                )
             )
-        )
 
     # APKPure changed this endpoint from a tab-separated text payload to a
     # protobuf payload. The URLs and filenames remain embedded as UTF-8 text,
     # with the version name stored in the base64 `_fn` query parameter.
-    if not matches:
-        url_pattern = re.compile(
-            r"https://download\.pureapk\.com/b/(?:XAPK|APK)/"
-            r"[A-Za-z0-9?&=._%/\-]+"
-        )
-        for url_match in url_pattern.finditer(text):
-            download_url = url_match.group(0)
-            marker_start = max(0, url_match.start() - 16)
-            marker = text[marker_start:url_match.start()]
-            file_ext = ".xapk" if "XAPKJ" in marker else ".apk"
+    if not matches and has_embedded_downloads:
+        marker = "https://download.pureapk.com/"
+        search_from = 0
+        while True:
+            start = text.find(marker, search_from)
+            if start < 0:
+                break
+            end = start
+            while end < len(text) and 32 <= ord(text[end]) < 127:
+                end += 1
+            download_url = text[start:end]
+            prefix = text[max(0, start - 16):start]
+            file_ext = ".xapk" if "XAPKJ" in prefix else ".apk"
             try:
                 query = parse_qs(urlsplit(download_url).query)
                 encoded_name = query.get("_fn", [""])[0]
@@ -198,6 +203,7 @@ def fetch_latest_release_info(session: requests.Session) -> ReleaseInfo:
                     file_ext=file_ext,
                 )
             )
+            search_from = max(end, start + len(marker))
 
     if not matches:
         raise SyncError("Could not parse the latest Roblox version from APKPure.")

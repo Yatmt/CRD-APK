@@ -76,6 +76,21 @@ class SyncRobloxTests(unittest.TestCase):
             self.assertEqual("2.711.876", manifest_info.version_name)
             self.assertEqual("2036", manifest_info.version_code)
 
+    def test_normalize_apks_archive_preserves_apks_suffix(self):
+        with TemporaryDirectory() as temp_dir:
+            temp_path = Path(temp_dir)
+            archive_path = temp_path / "source.apks"
+            with zipfile.ZipFile(archive_path, "w") as archive:
+                archive.writestr("base-master.apk", b"base")
+            info = sync_roblox.ReleaseInfo(
+                version_name="2.750.2046",
+                version_code="25104",
+                download_url="https://example.invalid/roblox.apks",
+                file_ext=".apks",
+            )
+            output = sync_roblox.normalize_artifacts([archive_path], info, temp_path / "dist")
+            self.assertEqual("roblox-android-v2.750.2046.apks", output.name)
+
     @mock.patch("sync_roblox.discover_release_info_from_artifacts")
     def test_reconcile_release_info_prefers_artifact_metadata(self, mock_discover):
         mock_discover.return_value = sync_roblox.ApkManifestInfo(

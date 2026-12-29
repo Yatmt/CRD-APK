@@ -110,7 +110,8 @@ jobs:
           RELEASE_ARCHIVE_PATH=""
           RELEASE_FILES="$RELEASE_APK_PATH"
           if [[ "$SOURCE_ARTIFACT" != *.apk ]]; then
-            RELEASE_ARCHIVE_PATH="$PWD/release-assets/roblox.zapk"
+            ARCHIVE_SUFFIX="${SOURCE_ARTIFACT##*.}"
+            RELEASE_ARCHIVE_PATH="$PWD/release-assets/roblox.${ARCHIVE_SUFFIX}"
             cp "$SOURCE_ARTIFACT" "$RELEASE_ARCHIVE_PATH"
             RELEASE_FILES="$RELEASE_ARCHIVE_PATH"$'\n'"$RELEASE_APK_PATH"
           fi

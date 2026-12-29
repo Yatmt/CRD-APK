@@ -45,3 +45,8 @@ Outputs are written to `converted-apks/` by default. When using `--convert-metho
 - Split-package archives export the selected base APK as `<name>.apk` and also extract all split APK files into a companion directory.
 
 For split APK packages, `--convert-method extract` keeps the full split set alongside the extracted base APK. `--convert-method apktool` runs the merge flow used by the repository's GitHub Actions workflow and produces a signed merged APK.
+
+## License
+
+This project is licensed under the GNU General Public License v3.0. See [LICENSE](LICENSE).
+
